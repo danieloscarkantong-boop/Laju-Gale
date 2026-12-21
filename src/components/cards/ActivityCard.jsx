@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ShoppingCart, Star } from "lucide-react";
 import { Card } from "../ui/card";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import formatRupiah from "@/lib/utils";
+import { normalizeImageUrls } from "@/utils/normalizedImageUrls";
 
 /**
  * Kartu untuk menampilkan satu aktivitas wisata.
@@ -11,10 +13,16 @@ import formatRupiah from "@/lib/utils";
  * @param {function} onAddToCart - Fungsi yang dipanggil saat tombol Tambah ke Keranjang diklik.
  */
 
+const FALLBACK_IMAGE =
+  "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=800&q=80";
+
 export default function ActivityCard({ activity, onAddToCart }) {
-  const imageUrl =
-    activity.imageUrl?.[0] ||
-    "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=800&q=80";
+  const cleanImages = normalizeImageUrls(activity?.imageUrls);
+  const primaryImage = cleanImages[0] || FALLBACK_IMAGE;
+
+  const [imgError, setImgError] = useState(false);
+
+  const displayImage = imgError ? FALLBACK_IMAGE : primaryImage;
 
   const displayPrice =
     activity.price_discount > 0 && activity.price_discount < activity.price
@@ -24,12 +32,13 @@ export default function ActivityCard({ activity, onAddToCart }) {
     <Card className="group flex flex-col gap-0 py-0 overflow-hidden rounded-lg border-driftwood bg-linen shadown-none">
       {/* Foto Aktivitas */}
       <Link
-        to={`/atvisities/${activity.id}`}
+        to={`/activities/${activity.id}`}
         className="relative aspect-16/20 w-full overflow-hidden bg-sand"
       >
         <img
-          src={imageUrl}
+          src={displayImage}
           alt={activity.title}
+          onError={() => setImgError(true)}
           loading="lazy"
           className="h-full w-full object-cover transition-transform duration-200 ease-out group-hover:scalse-[1.03]"
         />
