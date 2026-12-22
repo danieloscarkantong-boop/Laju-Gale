@@ -1,6 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, MapPin, ShoppingCart, Star } from "lucide-react";
+import {
+  ArrowLeft,
+  ExternalLink,
+  MapPin,
+  Minus,
+  Plus,
+  ShoppingCart,
+  Star,
+  Loader2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,20 +17,79 @@ import ActivityDetailSkeleton from "@/components/skeletons/ActivityDetailSkeleto
 import { getActivityById } from "@/services/travelServive";
 import formatRupiah from "@/lib/utils";
 import { normalizeImageUrls } from "@/utils/normalizedImageUrls";
+import { useAuth } from "@/context/AuthContext";
+import { useCart } from "@/context/CartContext";
 
 const FALLBACK_IMAGE =
   "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1200&q=80";
 
 /**
+ * Mengurai field facilities dari API yang bisa berupa string JSON array
+ * seperti '["Jeep Transport","Tour Guide","Breakfast"]' atau teks biasa.
+ * @param {string|string[]|null|undefined} rawFacilities
+ * @returns {string[]}
+ */
+
+function parseFacilities(rawFacilities) {
+  if (!rawFacilities) return [];
+  if (Array.isArray(rawFacilities)) return rawFacilities.filter(Boolean);
+
+  if (typeof rawFacilities === "string") {
+    const trimmed = rawFacilities.trim();
+    if (trimmed.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        return Array.isArray(parsed) ? parsed.filter(Boolean) : [trimmed];
+      } catch {
+        return [trimmed];
+      }
+    }
+    return [trimmed];
+  }
+
+  return [];
+}
+
+/**
  * Halaman detail aktivitas wisata (/activities/:id).
  * Mengambil data berdasarkan parameter ID dari URL.
  */
+
+/**
+ * Mengubah URL Google Maps biasa (mis. https://maps.google.com/?q=Mount+Bromo)
+ * menjadi URL embed yang diizinkan di dalam <iframe> tanpa API key.
+ * @param {string|null|undefined} rawUrl - URL dari field location_maps API.
+ * @returns {string|null} URL embed atau null jika format tidak didukung.
+ */
+function getMapEmbedUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return null;
+
+  try {
+    const url = new URL(rawUrl);
+
+    // Jika sudah berupa URL embed, langsung kembalikan
+    if (url.searchParams.get("output") === "embed") return rawUrl;
+
+    // Ambil query lokasi dari parameter ?q=...
+    const query = url.searchParams.get("q");
+    if (!query) return null;
+
+    return `https://maps.google.com/maps?q=${encodeURIComponent(query)}&z=13&output=embed`;
+  } catch {
+    return null;
+  }
+}
+
 export default function ActivityDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
+  const { addItem } = useCart();
+  const [isAddingToCart, setIsAddingToCart] = useState(false);
 
   const [activity, setActivity] = useState(null);
   const [selectedImage, setSelectedImage] = useState("");
+  const [quantity, setQuantity] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -30,6 +98,7 @@ export default function ActivityDetail() {
   const loadDetail = async () => {
     setIsLoading(true);
     setErrorMessage("");
+    setQuantity(1);
     setBrokenImages({});
 
     try {
@@ -80,14 +149,28 @@ export default function ActivityDetail() {
       return;
     }
 
+    if (!isAuthenticated) {
+      toast.error(
+        "Silahkan login terlebih dahulu untuk manambahkan ke keranjang",
+      );
+      navigate("/login");
+      return;
+    }
+
+    setIsAddingToCart(true);
     try {
-      toast.success(`"${activity.title}" ditambahkan ke keranjang.`);
+      await addItem(activity.id, quantity, activity.title);
+      // toast.success(
+      // `"${quantity} tiket ${activity.title}" ditambahkan ke keranjang.`,
+      // );
     } catch (error) {
       const message =
         error?.response?.data?.message ||
         "Gagal menambahkan ke keranjang. Silahkan coba lagi.";
       console.error("Error handleAddToCart", error);
       toast.error(message);
+    } finally {
+      setIsAddingToCart(false);
     }
   };
 
@@ -121,12 +204,25 @@ export default function ActivityDetail() {
   }
 
   const normalizedImages = normalizeImageUrls(activity.imageUrls);
+
   const images =
     normalizeImageUrls.length > 0 ? normalizedImages : [FALLBACK_IMAGE];
 
   const hasDiscount =
     activity.price_discount > 0 && activity.price_discount < activity.price;
   const finalPrice = hasDiscount ? activity.price_discount : activity.price;
+  const discountAmount = hasDiscount
+    ? activity.price - activity.price_discount
+    : 0;
+  const discountPercent = hasDiscount
+    ? Math.round((discountAmount / activity.price) * 100)
+    : 0;
+  const MAX_PARTICIPANTS = 20;
+  const totalPrice = finalPrice * quantity;
+
+  const facilitiesList = parseFacilities(activity.facilities);
+
+  const mapEmbedUrl = getMapEmbedUrl(activity.location_maps);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
@@ -230,26 +326,64 @@ export default function ActivityDetail() {
           )}
 
           {/* fasilitas */}
-          {activity.facilities && (
+          {facilitiesList.length > 0 && (
             <section className="border-t border-driftwood pt-6">
               <h2 className="font-display text-xl font-semibold text-pine-ink">
                 Fasilitas
               </h2>
-              <p className="mt-3 text-sm leading-relaxed text-sage-muted sm:text-base">
-                {activity.facilities}
-              </p>
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {facilitiesList.map((item, index) => (
+                  <li
+                    key={`${item}-${index}`}
+                    className="rounded-full border border-driftwood bg-sand px-3.5 py-1.5 text-sm text-pine-ink"
+                  >
+                    {item}
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
 
-          {/* alamat lengkap */}
-          {activity.addres && (
+          {/* alamat lengkap, Peta Embed & link Google Maps */}
+          {(activity.addres || activity.location_maps) && (
             <section className="border-t border-driftwood pt-6">
               <h2 className="font-display text-xl font-semibold text-pine-ink">
                 Lokasi & Alamat
               </h2>
-              <p className="mt-3 text-sm leading-relaxed text-sage-muted">
-                {activity.addres}
-              </p>
+
+              {activity.address && (
+                <p className="mt-3 text-sm leading-relaxed text-sage-muted">
+                  {activity.addres}
+                </p>
+              )}
+
+              {mapEmbedUrl && (
+                <div className="mt-4 overflow-hidden rounded-lg border border-driftwood bg-sand">
+                  <iframe
+                    title={`Peta Lokasi ${activity.title}`}
+                    src={mapEmbedUrl}
+                    className="h-64 w-full border-0 sm:h-72"
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                    allowFullScreen
+                  />
+                </div>
+              )}
+
+              {typeof activity.location_maps === "string" &&
+                (activity.location_maps.startsWith("https://") ||
+                  activity.location_maps.startsWith("https://")) && (
+                  <a
+                    href={activity.location_maps}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-4 inline-flex h-10 items-center gap-2 rounded-md border border-driftwood bg-sand px-4 text-sm font-medium text-lagoon transition-colors duration-150 hover:bg-linen"
+                  >
+                    <MapPin className="h-4 w-4" aria-hidden="true" />
+                    Buka Di Google Maps
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  </a>
+                )}
             </section>
           )}
         </div>
@@ -260,6 +394,12 @@ export default function ActivityDetail() {
             <p className="text-xs font-medium uppercase tracking-wide text-sage-muted">
               Harga per orang
             </p>
+
+            {hasDiscount && discountPercent > 0 && (
+              <span className="rounded-full bg-terracotta/15 px-2.5 py-0.5 text-xs font-semibold text-terracotta">
+                Hemat {discountPercent}%
+              </span>
+            )}
             <div className="mt-2 flex flex-wrap items-baseline gap-2.5">
               <span className="tabular-nums font-display text-3xl font-semibold text-pine-ink">
                 {formatRupiah(finalPrice)}
@@ -272,14 +412,72 @@ export default function ActivityDetail() {
               )}
             </div>
 
+            {hasDiscount && discountAmount > 0 && (
+              <p>
+                Kamu hemat {formatRupiah(discountAmount)} dari harga normal.
+              </p>
+            )}
+
             <Button
               type="button"
               onClick={handleAddToCart}
+              disabled={isAddingToCart}
               className="mt-6 h-12 w-full cursor-pointer gap-2 bg-lagoon text-xs font-medium text-linen transition-colors duration-150 hover:bg-lagoon/90"
             >
-              <ShoppingCart className="h-4 w-4" aria-hidden="true" />
-              Tambah ke Keranjang
+              {isAddingToCart ? (
+                <>
+                  <Loader2
+                    className="h-4 w-4 animate-spin"
+                    aria-hidden="true"
+                  />
+                </>
+              ) : (
+                <>
+                  <ShoppingCart className="h-4 w-4" aria-hidden="true" />
+                  Tambah ke Keranjang
+                </>
+              )}
             </Button>
+
+            {/* pemilih jumlah peserta */}
+            <div className="mt-5 items-center justify-between border-t border-driftwood pt-5">
+              <span className="flex items-center gap-2">Jumlah Peserta</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setQuantity((prev) => Math.max(1, prev - 1))}
+                  disabled={quantity <= 1}
+                  aria-label="kurangi jumlah peserta"
+                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-driftwood bglinen text-pine-ink transition-colors duration-150 hover:bg-driftwood/40 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+
+                <span className="w-8 text-center tabular-nums text-sm font-semibold text-pine-ink">
+                  {quantity}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setQuantity((prev) => Math.min(MAX_PARTICIPANTS, prev + 1))
+                  }
+                  disabled={quantity >= MAX_PARTICIPANTS}
+                  aria-label="tambah jumlah peserta"
+                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-driftwood bg-linen text-pine-ink transition-colors duration-150 hover:bg-driftwood/40 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            {/* ringkasan total harga */}
+            <div className="mt-4 flex items-center justify-between border-t border-dashed border-pine-ink/15 pt-4">
+              <span className="text-sm text-sage-muted">Total Estimasi</span>
+              <span className="tabular-nums font-display text-xl font-semibold text-pine-ink">
+                {formatRupiah(totalPrice)}
+              </span>
+            </div>
             <Link
               to="/promos"
               className="mt-3 block text-center text-xs font-medium text-terracotta transition-opacity duration-150 hover:opacity-80"

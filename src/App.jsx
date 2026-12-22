@@ -5,6 +5,8 @@ import Footer from "./components/layout/Footer";
 import Home from "./pages/Home";
 import NotFound from "./pages/NotFound";
 import ActivityDetail from "./pages/ActivityDetail";
+import Login from "./pages/Login";
+import Register from "./pages/Register";
 
 /**
  * Komponen placeholder sementara untuk halaman yang belum dibangun.
@@ -26,7 +28,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <div className="flex min-h-screen flex-col bg-linen text-pine-ink">
-        <Navbar cartCount={2} />
+        <Navbar />
 
         <main className="flex-1">
           <Routes>
@@ -48,11 +50,8 @@ export default function App() {
               path="/cart"
               element={<ComingSoon title="Keranjang Belanja" />}
             />
-            <Route path="/login" element={<ComingSoon title="Masuk Akun" />} />
-            <Route
-              path="/register"
-              element={<ComingSoon title="Daftar Akun" />}
-            />
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </main>

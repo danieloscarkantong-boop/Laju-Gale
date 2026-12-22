@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Search, ShoppingCart, Menu, X } from "lucide-react";
+import { Search, ShoppingCart, Menu, User, X, LogOut } from "lucide-react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { useAuth } from "@/context/AuthContext";
+import { useCart } from "@/context/CartContext";
 
 /**
  * Navbar utama aplikasi Jelajah.
@@ -10,10 +12,13 @@ import { Input } from "../ui/input";
  * @param {function} onSearch - Callback opsional saat user menekan Enter di kolom pencarian.
  */
 
-export default function Navbar({ cartCount = 0, onSearch }) {
+export default function Navbar({ onSearch }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [mobileMenuOpen, SetMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
+
+  const { user, isAuthenticated, logout } = useAuth();
+  const { cartCount = 0 } = useCart();
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -23,7 +28,16 @@ export default function Navbar({ cartCount = 0, onSearch }) {
     } else if (trimmed) {
       navigate(`/activities?search=${encodeURIComponent(trimmed)}`);
     }
+    SetMobileMenuOpen(false);
   };
+
+  const handleLogout = async () => {
+    await logout();
+    SetMobileMenuOpen(false);
+    navigate("/");
+  };
+
+  const displayName = user?.name?.split(" ")[0] || user?.email || "Akun";
 
   const navLinks = [
     { label: "Eksplorasi", to: "/activities" },
@@ -67,7 +81,7 @@ export default function Navbar({ cartCount = 0, onSearch }) {
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-muted"
               aria-hidden="true"
             />
-            <input
+            <Input
               type="search"
               placeholder="Cari destinasi..."
               value={searchQuery}
@@ -91,13 +105,31 @@ export default function Navbar({ cartCount = 0, onSearch }) {
               </span>
             )}
           </Link>
-
-          <Link
-            to="/login"
-            className="hidden h-9 items-center justify-center rounded-md bg-lagoon px-4 text-sm font-medium text-linen transition-opacity duration-150 hover:bg-lagoon/90 md:inline-flex"
-          >
-            Masuk
-          </Link>
+          {/* Desoktop: tampilkan berdasarkan status login */}
+          {isAuthenticated ? (
+            <div className="hidden items-center gap-2 md:flex">
+              <span className="inline-flex h-9 items-center gap-1.5 rounded-md border border-driftwood bg-sand px-3 text-sm font-medium text-pine-ink">
+                <User className="h-4 w-4 text-lagoon" aria-hidden="true" />
+                {displayName}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleLogout}
+                className="h-9 cursor-pointer gap-1.5 border-driftwood bg-linen px-3 text-sm font-medium text-pine-ink hover:bg-sand"
+              >
+                <LogOut />
+                Keluar
+              </Button>
+            </div>
+          ) : (
+            <Link
+              to="/login"
+              className="hidden h-9 items-center justify-center rounded-md bg-lagoon px-4 text-sm font-medium text-linen transition-opacity duration-150 hover:bg-lagoon/90 md:inline-flex"
+            >
+              Masuk
+            </Link>
+          )}
 
           {/* Tombol Hamburger (Mobile) */}
           <button
@@ -136,20 +168,37 @@ export default function Navbar({ cartCount = 0, onSearch }) {
               <Link
                 key={item.to}
                 to={item.to}
-                onClick={SetMobileMenuOpen(false)}
+                onClick={() => SetMobileMenuOpen(false)}
                 className="rounded-md px-2 py-2 text-sm font-medium text-pine-ink hover:bg-sand"
               >
                 {item.label}
               </Link>
             ))}
-
-            <Link
-              to="/login"
-              onClick={() => SetMobileMenuOpen(false)}
-              className="mt-2 flex h-10 w-full items-center justify-center rounded-md bg-lagoon px-4 text-sm font-medium text-linen transition-opacity duration-150 hover:bg-lagoon/90"
-            >
-              Masuk
-            </Link>
+            {isAuthenticated ? (
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 rounded-md bg-sand px-3 py-2 text-sm font-medium text-pine-ink">
+                  <User className="h-4 w-4 text-lagoon" aria-hidden="true" />
+                  <span className="truncate">{user?.name || user?.email}</span>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleLogout}
+                  className="h-10 w-full cursor-pointer gap-2 border-driftwood bg-linen text-sm font-medium text-pine-ink hover:bg-sand"
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  Keluar
+                </Button>
+              </div>
+            ) : (
+              <Link
+                to="/login"
+                onClick={() => SetMobileMenuOpen(false)}
+                className="mt-2 flex h-10 w-full items-center justify-center rounded-md bg-lagoon px-4 text-sm font-medium text-linen transition-opacity duration-150 hover:bg-lagoon/90"
+              >
+                Masuk
+              </Link>
+            )}
           </div>
         </div>
       )}
